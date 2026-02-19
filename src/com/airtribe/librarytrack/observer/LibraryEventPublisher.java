@@ -1,6 +1,4 @@
 package com.airtribe.librarytrack.observer;
-
-import com.airtribe.librarytrack.observer.LibraryEventListener.ObserverInterface;
 /**
  * The LibraryEventPublisher class defines an interface for publishers that want to notify observers about library events.
  * It contains methods to subscribe, unsubscribe, and notify observers when an event occurs in the library system.

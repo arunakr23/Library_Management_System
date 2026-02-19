@@ -1,5 +1,6 @@
 package com.airtribe.librarytrack.service;
 
+import java.time.Year;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -7,12 +8,13 @@ import java.util.Map;
 import java.util.logging.Logger;
 import com.airtribe.librarytrack.entity.Book;
 import com.airtribe.librarytrack.entity.Patron;
-import com.airtribe.librarytrack.observer.LibraryEventListener.ObserverInterface;
+import com.airtribe.librarytrack.observer.ObserverInterface;
 import com.airtribe.librarytrack.observer.LibraryEventPublisher;
 
 public class LibraryService implements LibraryEventPublisher {
 
     private static final Logger logger = Logger.getLogger(LibraryService.class.getName());
+    private static final int MIN_PUBLICATION_YEAR = 1450;
 
     private Map<String, Book> books = new HashMap<>(); // Map to store books by their ID
     private Map<String, Patron> patrons = new HashMap<>(); // Map to store patrons by their ID
@@ -40,9 +42,27 @@ public class LibraryService implements LibraryEventPublisher {
     }
 
     public void updateBookInfo(String bookId, String title, String author, String isbn, int publicationYear) {
+        if (title == null || title.trim().isEmpty()) {
+            logger.warning("Failed to update book info: title is null or empty");
+            return;
+        }
+        if (author == null || author.trim().isEmpty()) {
+            logger.warning("Failed to update book info: author is null or empty");
+            return;
+        }
+        if (isbn == null || isbn.trim().isEmpty()) {
+            logger.warning("Failed to update book info: isbn is null or empty");
+            return;
+        }
+        int currentYear = Year.now().getValue();
+        if (publicationYear < MIN_PUBLICATION_YEAR || publicationYear > currentYear) {
+            logger.warning("Failed to update book info: publication year must be between " + MIN_PUBLICATION_YEAR + " and " + currentYear);
+            return;
+        }
+
         Book book = books.get(bookId);
         if (book != null) {
-            book.updateBookInfo(title, author, isbn, publicationYear);
+            book.updateBookInfo(title.trim(), author.trim(), isbn.trim(), publicationYear);
             logger.fine("Book information updated: " + book.getId() + " - " + book.getTitle());
             notifyObservers("Book info updated: " + book.getTitle());
         } else {
@@ -63,8 +83,14 @@ public class LibraryService implements LibraryEventPublisher {
 
     public List<Book> searchByTitle(String title) {
         List<Book> results = new ArrayList<>();
+        if (title == null) {
+            logger.warning("Failed to search by title: title is null");
+            return results;
+        }
+        String normalizedTitle = title.toLowerCase();
         for (Book book : books.values()) {
-            if (book.getTitle().toLowerCase().contains(title.toLowerCase())) {
+            String bookTitle = book.getTitle();
+            if (bookTitle != null && bookTitle.toLowerCase().contains(normalizedTitle)) {
                 results.add(book);
             }
         }
@@ -73,8 +99,14 @@ public class LibraryService implements LibraryEventPublisher {
 
     public List<Book> searchByAuthor(String author) {
         List<Book> results = new ArrayList<>();
+        if (author == null) {
+            logger.warning("Failed to search by author: author is null");
+            return results;
+        }
+        String normalizedAuthor = author.toLowerCase();
         for (Book book : books.values()) {
-            if (book.getAuthor().toLowerCase().contains(author.toLowerCase())) {
+            String bookAuthor = book.getAuthor();
+            if (bookAuthor != null && bookAuthor.toLowerCase().contains(normalizedAuthor)) {
                 results.add(book);
             }
         }
@@ -83,8 +115,13 @@ public class LibraryService implements LibraryEventPublisher {
 
     public List<Book> searchByIsbn(String isbn) {
         List<Book> results = new ArrayList<>();
+        if (isbn == null) {
+            logger.warning("Failed to search by ISBN: isbn is null");
+            return results;
+        }
         for (Book book : books.values()) {
-            if (book.getIsbn().equals(isbn)) {
+            String bookIsbn = book.getIsbn();
+            if (bookIsbn != null && bookIsbn.equals(isbn)) {
                 results.add(book);
             }
         }
@@ -121,7 +158,16 @@ public class LibraryService implements LibraryEventPublisher {
             logger.warning("Failed to add patron: patron is null");
             return;
         }
-        patrons.put(patron.getId(), patron);
+        String patronId = patron.getId();
+        if (patronId == null || patronId.trim().isEmpty()) {
+            logger.warning("Failed to add patron: patron ID is null or empty");
+            return;
+        }
+        if (patrons.containsKey(patronId)) {
+            logger.warning("Failed to add patron: duplicate patron ID " + patronId);
+            return;
+        }
+        patrons.put(patronId, patron);
         logger.fine("Patron added: " + patron.getId() + " - " + patron.getName());
         notifyObservers("Patron added: " + patron.getName());
     }
@@ -152,8 +198,18 @@ public class LibraryService implements LibraryEventPublisher {
         Book book = books.get(bookId);
         Patron patron = patrons.get(patronId);
         if (book != null && patron != null && book.isAvailable()) {
+            if (patron.getBorrowedBookIds().contains(bookId)) {
+                logger.warning("Failed to lend book: patron " + patronId + " already borrowed bookId=" + bookId);
+                notifyObservers("Failed to lend book: patron already has this book");
+                return;
+            }
+            boolean borrowed = patron.borrowBook(bookId);
+            if (!borrowed) {
+                logger.warning("Failed to lend book: patron already has bookId=" + bookId + " or bookId is invalid");
+                notifyObservers("Failed to lend book: patron already has this book or invalid book ID");
+                return;
+            }
             book.setAvailable(false);
-            patron.borrowBook(bookId);
             logger.info("Book lent: " + book.getId() + " to patron " + patron.getId());
             notifyObservers("Book lent successfully: " + book.getTitle() + " to " + patron.getName());
         }
@@ -167,8 +223,18 @@ public class LibraryService implements LibraryEventPublisher {
         Book book = books.get(bookId);
         Patron patron = patrons.get(patronId);
         if (book != null && patron != null && !book.isAvailable()) {
+            if (!patron.getBorrowedBookIds().contains(bookId)) {
+                logger.warning("Failed to return book: patron " + patronId + " did not borrow bookId=" + bookId);
+                notifyObservers("Failed to return book: this patron did not borrow the book");
+                return;
+            }
+            boolean returned = patron.returnBook(bookId);
+            if (!returned) {
+                logger.warning("Failed to return book: patron does not have bookId=" + bookId + " or bookId is invalid");
+                notifyObservers("Failed to return book: patron does not have this book or invalid book ID");
+                return;
+            }
             book.setAvailable(true);
-            patron.returnBook(bookId);
             logger.info("Book returned: " + book.getId() + " by patron " + patron.getId());
             notifyObservers("Book returned successfully: " + book.getTitle() + " by " + patron.getName());
         }

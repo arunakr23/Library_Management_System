@@ -3,12 +3,12 @@ package com.airtribe.librarytrack.observer;
 import com.airtribe.librarytrack.entity.Patron;
 /**
  * The PatronEventListener class defines an observer that listens for events related to a specific patron in the library system.
- * It contains an inner class, PatronObserver, which implements the ObserverInterface and provides a method to handle updates when events occur for the observed patron.
+ * It contains a static nested class, PatronObserver, which implements the ObserverInterface and provides a method to handle updates when events occur for the observed patron.
  */
 
 public class PatronEventListener {
     
-    public class PatronObserver implements LibraryEventListener.ObserverInterface {
+    public static class PatronObserver implements ObserverInterface { //static because we want to create instances of PatronObserver without needing an instance of PatronEventListener
         
         private Patron patron; // Reference to the patron being observed
 

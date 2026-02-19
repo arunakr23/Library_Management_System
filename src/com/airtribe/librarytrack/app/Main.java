@@ -46,12 +46,11 @@ public class Main {
         System.out.println(patron3);
 
         // Setting up observers for patrons to receive notifications about library events
-        PatronEventListener patronEventListener = new PatronEventListener();
-        PatronObserver patronObserver1 = patronEventListener.new PatronObserver(patron1);
+        PatronObserver patronObserver1 = new PatronEventListener.PatronObserver(patron1);
         libraryService.subscribe(patronObserver1);
-        PatronObserver patronObserver2 = patronEventListener.new PatronObserver(patron2);
+        PatronObserver patronObserver2 = new PatronEventListener.PatronObserver(patron2);
         libraryService.subscribe(patronObserver2);
-        PatronObserver patronObserver3 = patronEventListener.new PatronObserver(patron3);
+        PatronObserver patronObserver3 = new PatronEventListener.PatronObserver(patron3);
         libraryService.subscribe(patronObserver3);
 
         // Searching for books by title
